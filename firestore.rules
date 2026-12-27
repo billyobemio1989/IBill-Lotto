@@ -1,0 +1,163 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidGameKey(gameKey) {
+      return gameKey is string && gameKey in ['6_42', '6_45', '6_49', '6_55', '6_58'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isFreshServerTimestamp(ts) {
+      return ts is timestamp &&
+             ts <= request.time &&
+             ts >= request.time - duration.value(5, 'm');
+    }
+
+    function isValidNumberTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidLock(data, gameKey) {
+      return isValidGameKey(data.gameKey) &&
+             data.gameKey == gameKey &&
+             isValidId(data.ticketId) &&
+             isFreshServerTimestamp(data.lockedAt) &&
+             isFreshServerTimestamp(data.updatedAt);
+    }
+
+    function isValidTicket(data) {
+      return isValidGameKey(data.gameKey) &&
+             data.numbersShuffled is list &&
+             data.numbersShuffled.size() == 12 &&
+             data.numbersShuffled[0] is int &&
+             data.numbersSorted is list &&
+             data.numbersSorted.size() == 12 &&
+             data.numbersSorted[0] is int &&
+             data.combosCount is int &&
+             data.combosCount == 924 &&
+             data.estimatedCostPhp is int &&
+             data.estimatedCostPhp == 23100 &&
+             data.drawSchedule is string &&
+             data.drawSchedule.size() >= 3 &&
+             data.drawSchedule.size() <= 60 &&
+             data.drawsAnalyzed is int &&
+             data.drawsAnalyzed >= 1 &&
+             data.drawsAnalyzed <= 50000 &&
+             isFreshServerTimestamp(data.generatedAt) &&
+             data.algorithmVersion is string &&
+             data.algorithmVersion == 'phase1-v1';
+    }
+
+    function isValidResult(data) {
+      return isValidGameKey(data.gameKey) &&
+             data.drawDate is string &&
+             data.drawDate.size() == 10 &&
+             data.drawDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             data.numbers is list &&
+             data.numbers.size() == 6 &&
+             data.numbers[0] is int &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+             isValidNumberTimestamp(data.createdAt) &&
+             isValidNumberTimestamp(data.updatedAt);
+    }
+
+    // --- User-Scoped Collections ---
+    match /users/{userId} {
+      // No root profile document required in Phase 1; deny direct access
+      allow read, write: if false;
+
+      // 24-hour per-game cooldown lock (cannot be deleted or backdated)
+      match /locks/{gameKey} {
+        allow get: if isOwner(userId) && isValidGameKey(gameKey);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidGameKey(gameKey) &&
+                         incoming().keys().hasAll(['gameKey', 'ticketId', 'lockedAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['gameKey', 'ticketId', 'lockedAt', 'updatedAt']) &&
+                         isValidLock(incoming(), gameKey);
+
+        allow update: if isOwner(userId) &&
+                         isValidGameKey(gameKey) &&
+                         isValidLock(incoming(), gameKey) &&
+                         incoming().gameKey == existing().gameKey &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['ticketId', 'lockedAt', 'updatedAt']) &&
+                         request.time >= existing().lockedAt + duration.value(24, 'h');
+
+        allow delete: if false;
+      }
+
+      // Immutable System 12 tickets — creation must atomically update the game's lock document
+      match /tickets/{ticketId} {
+        allow get: if isOwner(userId) && isValidId(ticketId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(ticketId) &&
+                         incoming().keys().hasAll([
+                           'gameKey', 'numbersShuffled', 'numbersSorted',
+                           'combosCount', 'estimatedCostPhp', 'drawSchedule',
+                           'drawsAnalyzed', 'generatedAt', 'algorithmVersion'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'gameKey', 'numbersShuffled', 'numbersSorted',
+                           'combosCount', 'estimatedCostPhp', 'drawSchedule',
+                           'drawsAnalyzed', 'generatedAt', 'algorithmVersion'
+                         ]) &&
+                         isValidTicket(incoming()) &&
+                         getAfter(/databases/$(database)/documents/users/$(userId)/locks/$(incoming().gameKey)).data.ticketId == ticketId &&
+                         isFreshServerTimestamp(getAfter(/databases/$(database)/documents/users/$(userId)/locks/$(incoming().gameKey)).data.lockedAt);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(ticketId);
+      }
+
+      // Manually recorded official draw results
+      match /results/{resultId} {
+        allow get: if isOwner(userId) && isValidId(resultId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(resultId) &&
+                         incoming().keys().hasAll(['gameKey', 'drawDate', 'numbers', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['gameKey', 'drawDate', 'numbers', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidResult(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(resultId) &&
+                         isValidResult(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['gameKey', 'drawDate', 'numbers', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(resultId);
+      }
+    }
+  }
+}

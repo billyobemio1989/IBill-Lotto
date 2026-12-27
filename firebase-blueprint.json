@@ -1,0 +1,137 @@
+{
+  "entities": {
+    "Lock": {
+      "title": "Game Lock",
+      "description": "Server-timestamped 24-hour generation cooldown lock per user and per PCSO game.",
+      "type": "object",
+      "properties": {
+        "gameKey": {
+          "type": "string",
+          "enum": ["6_42", "6_45", "6_49", "6_55", "6_58"],
+          "description": "Normalized PCSO game identifier matching the document ID."
+        },
+        "ticketId": {
+          "type": "string",
+          "description": "Document ID of the most recent System 12 ticket generated for this game."
+        },
+        "lockedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp() marking the start of the 24-hour lock window."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp() on lock create or renewal."
+        }
+      },
+      "required": ["gameKey", "ticketId", "lockedAt", "updatedAt"]
+    },
+    "Ticket": {
+      "title": "System 12 Ticket",
+      "description": "Immutable generated System 12 pool of 12 unique numbers for a PCSO game.",
+      "type": "object",
+      "properties": {
+        "gameKey": {
+          "type": "string",
+          "enum": ["6_42", "6_45", "6_49", "6_55", "6_58"],
+          "description": "Normalized PCSO game identifier."
+        },
+        "numbersShuffled": {
+          "type": "array",
+          "description": "12 unique integers in shuffled display order."
+        },
+        "numbersSorted": {
+          "type": "array",
+          "description": "12 unique integers in ascending sorted order."
+        },
+        "combosCount": {
+          "type": "integer",
+          "description": "System 12 combination count (always 924)."
+        },
+        "estimatedCostPhp": {
+          "type": "integer",
+          "description": "Estimated System 12 cost in PHP (always 23100)."
+        },
+        "drawSchedule": {
+          "type": "string",
+          "description": "Official draw days and time in Asia/Manila."
+        },
+        "drawsAnalyzed": {
+          "type": "integer",
+          "description": "Number of unique historical draws from the CSV used for weighting and exclusion."
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "algorithmVersion": {
+          "type": "string",
+          "enum": ["phase1-v1"],
+          "description": "Version tag for the weighted sampling algorithm."
+        }
+      },
+      "required": [
+        "gameKey",
+        "numbersShuffled",
+        "numbersSorted",
+        "combosCount",
+        "estimatedCostPhp",
+        "drawSchedule",
+        "drawsAnalyzed",
+        "generatedAt",
+        "algorithmVersion"
+      ]
+    },
+    "OfficialResult": {
+      "title": "Official Draw Result",
+      "description": "Manually recorded official 6-number PCSO draw result for ticket matching.",
+      "type": "object",
+      "properties": {
+        "gameKey": {
+          "type": "string",
+          "enum": ["6_42", "6_45", "6_49", "6_55", "6_58"],
+          "description": "Normalized PCSO game identifier."
+        },
+        "drawDate": {
+          "type": "string",
+          "description": "Draw date formatted as YYYY-MM-DD."
+        },
+        "numbers": {
+          "type": "array",
+          "description": "6 unique winning integers sorted ascending."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional note about the draw (max 240 chars; omitted when null)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["gameKey", "drawDate", "numbers", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/locks/{gameKey}": {
+      "schema": { "$ref": "#/entities/Lock" },
+      "description": "Per-user, per-game 24-hour generation cooldown lock enforced by Firestore server timestamps."
+    },
+    "/users/{userId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Per-user immutable System 12 generated number pools, atomically coupled to lock documents."
+    },
+    "/users/{userId}/results/{resultId}": {
+      "schema": { "$ref": "#/entities/OfficialResult" },
+      "description": "Per-user manually entered official PCSO draw results used to calculate matches."
+    }
+  }
+}

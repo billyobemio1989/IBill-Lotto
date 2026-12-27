@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">iBILL Lotto</string>
+    <string name="tagline">PCSO System 12 Ledger</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="system_12_notice_title">System 12</string>
+    <string name="system_12_notice_body">924 combinations · about ₱23,100</string>
+    <string name="odds_disclaimer">Lotto draws are independent random events. No statistical weighting or past-winner exclusion improves your odds of winning. Play responsibly. No language model is used to pick numbers.</string>
+    <string name="nav_generate">Generate</string>
+    <string name="nav_tickets">Tickets</string>
+    <string name="nav_results">Results</string>
+    <string name="generate_cta">Generate 12 Numbers</string>
+    <string name="generating_cta">Generating…</string>
+    <string name="add_official_result">Add Official Result</string>
+    <string name="missing_csv_title">Historical CSV Missing</string>
+    <string name="delete_ticket_title">Delete ticket?</string>
+    <string name="delete_ticket_message">This removes the ticket from your saved history, but it will NOT reset this game\'s 24-hour generation lock.</string>
+    <string name="delete_result_title">Delete official result?</string>
+    <string name="delete_result_message">This removes the recorded draw result and its match breakdown from your account.</string>
+</resources>
